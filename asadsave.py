@@ -33,7 +33,7 @@ except Exception:
 
 APP_NAME = "AsadSave"
 COMPANY = "Asad Tech"
-VERSION = "1.1.21.0"
+VERSION = "1.1.22.0"
 
 # Approved professional logo (navy rounded square, safed "A", neela download
 # arrow) code ke andar hai, taake single-file .exe mein bhi wahi logo sidebar,
@@ -673,20 +673,20 @@ def detect_platform(url: str):
 def validate_url(url: str):
     url = (url or "").strip()
     if not url:
-        return False, "Link paste karen."
+        return False, "Please paste a video link."
     if not re.match(r"^https?://", url, re.I):
-        return False, "Link https:// se shuru hona chahiye."
+        return False, "The link must start with https://."
     try:
         parsed = urlparse(url)
     except Exception:
-        return False, "Link theek nahi hai, dobara copy karke paste karen."
+        return False, "That link does not look right. Please copy it again and paste it here."
     if parsed.username or parsed.password:
-        return False, "Link mein password wala hissa hai, wo hata kar paste karen."
+        return False, "That link contains a password part. Please remove it and paste the link again."
     if not parsed.hostname or "." not in parsed.hostname:
-        return False, "Link theek nahi hai, poora website link paste karen."
+        return False, "That link does not look right. Please paste the full website link."
     platform = detect_platform(url)
     if platform is None:
-        return False, "Link theek nahi hai, poora website link paste karen."
+        return False, "That link does not look right. Please paste the full website link."
     return True, platform
 
 
@@ -783,12 +783,14 @@ def is_bot_check_error(exc: Exception) -> bool:
 
 
 def friendly_error(exc: Exception) -> str:
+    if isinstance(exc, WatermarkError):
+        return str(exc)
     msg = str(exc)
     low = msg.lower()
     if isinstance(exc, DownloadCancelled):
-        return "Download cancel kar diya gaya."
+        return "The download was cancelled."
     if "private" in low:
-        return "Ye video private hai, download nahi ho sakti."
+        return "This video is private and cannot be downloaded."
     if "sign in" in low or "login" in low or "cookies" in low or "bot" in low:
         return ("YouTube bot check mang raha hai. Hal: Settings mein "
                 "\"Chrome se YouTube Login\" dabakar ek dafa login save karen, "
@@ -797,24 +799,24 @@ def friendly_error(exc: Exception) -> str:
                 "aye to internet badal kar (mobile hotspot) ya thodi dair baad "
                 "try karen. Har video ki guarantee nahi hai.")
     if "age-restricted" in low or "confirm your age" in low:
-        return "Ye age-restricted video hai, download support nahi hai."
+        return "This is an age-restricted video. Downloading it is not supported."
     if "unavailable" in low or "not available" in low or "removed" in low:
-        return "Video available nahi hai (delete ya region block ho sakta hai)."
+        return "This video is not available. It may have been deleted or blocked in your region."
     if "ffmpeg" in low:
-        return "ffmpeg nahi mila. MP3 aur 1080p merge ke liye ffmpeg.exe AsadSave ke saath rakhen."
+        return "The video tool is missing. Please download the latest AsadSave by Asad Tech."
     if "urlopen" in low or "timed out" in low or "network" in low or "connection" in low:
-        return "Internet connection ka masla hai. Connection check karke dobara try karen."
+        return "There is an internet connection problem. Please check your connection and try again."
     if "copyright" in low:
-        return "Ye video copyright-restricted hai, download nahi ho sakti."
+        return "This video is copyright-restricted and cannot be downloaded."
     if "drm" in low:
-        return "Ye video DRM-protected hai, download support nahi hai."
+        return "This video is DRM-protected. Downloading it is not supported."
     if "unsupported url" in low or "no video formats" in low or "unable to extract" in low:
-        return ("Is website se video nahi mili. Har website support nahi hoti — "
-                "link public video ka ho to dobara try karen, warna ye site abhi nahi chalegi.")
+        return ("No video was found on this website. Not every website is "
+                "supported — if the link is a public video, please try again.")
     if "403" in low or "forbidden" in low:
-        return "Website ne download rok diya hai. Thodi dair baad try karen, ya ye site abhi support nahi hai."
+        return "The website stopped this download. Please try again later, or this site may not be supported yet."
     if "geo" in low or "not available in your country" in low or "region" in low:
-        return "Ye video is region mein available nahi hai."
+        return "This video is not available in your region."
     return msg[:300]
 
 
@@ -1132,45 +1134,236 @@ def download(url: str, quality: str, out_dir, progress_hook=None, is_pro=False,
         return add_watermark_name(ensure_lcd_safe_mp4(fp))
 
     downloads = result.get("requested_downloads") or []
+    finished = []
     for d in downloads:
         fp = d.get("filepath")
         if fp and Path(fp).exists():
-            return finish(fp)
+            # Playlist ki HAR video finish ho (LCD MP4 + Asad Tech mark),
+            # sirf pehli nahi.
+            finished.append(finish(fp))
+    if finished:
+        return finished[0]
     vid = str(result.get("id") or "")
     candidates = sorted(Path(out_dir).glob(f"*[{vid}]*"),
                           key=lambda p: p.stat().st_mtime, reverse=True)
     if candidates:
         return finish(candidates[0])
-    raise RuntimeError("Download mukammal hua lekin file nahi mili. Folder check karen.")
+    raise RuntimeError("The download finished but the file could not be found. Please check the save folder.")
 
 
 
 
 WATERMARK_TEXT = "AsadSaveByAsadTech"
+FONT_FILE = "AsadSaveFont-Bold.ttf"
+FONT_B64 = """
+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
+dfoDdBsDc/oDcn0Dcf4DcG8sBW8sA276A236A2z6A2v+A2r+A2n+A2hjDAVoMgNn/gNmMgNlZAoF
+Zf4DZAoDZEAEY2IKBWMMA2IKA2FgFQVhlgNgAREFYBUDXwoDXv4DXf4DXAERBVz+A1taGwVb/gNa
+AREFWhsDWf4DWPoDV/4DVgERBUD/Vv4DVf4DVB4DUxQDUlEZBVL6A1EBEQVRGQNQTxkFUPoDT04R
+BU8ZA04RA00eA0xLFAVMFQNLShEFSxQDSkkOBUoRA0kOA0j6A0dGFAVHFQNGFANF+gNEQw4FRA8D
+Qw4DQkElBUL6A0EBEQVBJQNAPw8FQP4DPz4OBT8PAz4OAz08DQU9FgM8DQM7ZAM6/gM5FAM4/gM3
+EwM2NRoFNiUDNTQUBTUaAzXABDQKDQU0FAM0gAQzMgwFMxQDM0AEMgwDMTCmBTH+AzABEQUwpgMv
+DAMuEwMtLDoFLfoDLBUlBSw6AytkAypkAyn+AygVAycXEQUnHgMmIAMlHgMkIxEFQCskHgMjEQMi
+AA0FIvoDIQ8DIUAEIBQDHwoDHh4DHRwZBR0lAxwPEwUcGQMcuAEAQJEEGw0DGhlLBRp9AxkBEQUZ
+SwMY/gMXEQMWFSUFFvoDFQERBRUlAxRkAxMRAxL+AxEBEQUR/gMQZAMPDhAFDxMDD8AEDhADDoAE
+DQERBQ36AwwyAwsKDQULFgMLgAQKDQMKQAQJ/gMI/gMH/gMGBQoFBv4DBQoDBUAEBPoDA2QDAgER
+BQL+AwEADQUBEQMADQMBuAFkhY0BKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysr
+KysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysr
+KysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysr
+KysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKwArKysrKysr
+KysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysr
+KysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysr
+KysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysr
+KysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysdAAFmATMBZgC8AOkAAAE9
+AKIA+gMfAAIAAgBmAWYAAgACAKwBVADsALwAYgFmAYEEhQFUAWYBbQSkAAIBZgB/BM0AAAACATMA
+YgBxAAAAJQSkAbwAugDlAGYBgQGNBUgFWgFmAW0AAAAAAAIAAgD2BcMB8AU5AjkAWARtBD0EsgSB
+BLIBZgF1BGYEgQCwBGYEOQLRBJwEewTPBHsAWAEzAWYBTAFmAUwAAgCsAJoBSgEjAJoCmgFEARkB
+RALNAMEAAAFmAT8BmgE7BcsFywDVANUBUACsAKwAdwIKAccB8gEvAVgBsgEjAPYA9gEfAS8BNQI1
+Ae4B5wEzAJgA0QNYBQoAmgCPARIAmAC8AM0A5QDlAPIAcwQAAWYAjwXVAisF1QDDAOEA1wDlAAAA
+agECAAAAHQMtBdUF1QXwAKgAagDsAOEBAgXVBhQHIQRmAvgA7AGDAqYC+AEjAQIBAgESAR8DHwBe
+A80EYATHBIkA7AG8ALoBAgMzAx8DQgMzA1wBEgEfBdUBmgCaAOEGZgF5BGAEYARgBHsAAADsAsMC
+uALNAL4A3QDVAAAAagJcAnsCmgDdAa4BugESAAAAhQGuBGAHYgQbAJoGmgRYAO4AmgKaANECzQGa
+AVAFywXLAIsAiwYxAPYEBgDwA0wBYASoAMEAAAAlBcEBAAEhB0oGEgCWAUoHgwCoAAADNwB7ABQA
+AADJAQAFwQXBBcEFwQEAAQgGHQCWBCcDngDsAQICfQEzAJgA0QNYAXkAzQI5A2IAnACcAJwAkwG4
+AJMAuABzAAAUAAMmAAAABwBaAAMAAQQJAAABMAAAAAMAAQQJAAEAFgEwAAMAAQQJAAIACAFGAAMA
+AQQJAAMAIAFOAAMAAQQJAAQAIAFOAAMAAQQJAAUAGAFuAAMAAQQJAAYAHgGGAEMAbwBwAHkAcgBp
+AGcAaAB0ACAAKABjACkAIAAyADAAMAAzACAAYgB5ACAAQgBpAHQAcwB0AHIAZQBhAG0ALAAgAEkA
+bgBjAC4AIABBAGwAbAAgAFIAaQBnAGgAdABzACAAUgBlAHMAZQByAHYAZQBkAC4ACgBDAG8AcAB5
+AHIAaQBnAGgAdAAgACgAYwApACAAMgAwADAANgAgAGIAeQAgAFQAYQB2AG0AagBvAG4AZwAgAEIA
+YQBoAC4AIABBAGwAbAAgAFIAaQBnAGgAdABzACAAUgBlAHMAZQByAHYAZQBkAC4ACgBEAGUAagBh
+AFYAdQAgAGMAaABhAG4AZwBlAHMAIABhAHIAZQAgAGkAbgAgAHAAdQBiAGwAaQBjACAAZABvAG0A
+YQBpAG4ACgBEAGUAagBhAFYAdQAgAFMAYQBuAHMAQgBvAGwAZABEAGUAagBhAFYAdQAgAFMAYQBu
+AHMAIABCAG8AbABkAFYAZQByAHMAaQBvAG4AIAAyAC4AMwA3AEQAZQBqAGEAVgB1AFMAYQBuAHMA
+LQBCAG8AbABkAAAAAwAAAAAAAP/YAFoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIACAAC//8AAwAB
+AAAADAAAAAAAAAACAAEAAQANAAEAAAABAAAACgAuADwAAkRGTFQADmxhdG4AGAAEAAAAAP//AAAA
+BAAAAAD//wABAAAAAWtlcm4ACAAAAAEAAAABAAQAAgAAAAEACAACAJwABAAAAKwAyAAHAAoAAAAA
+AAD/YQAAAAAAAAAA/7f/twAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+kAAAAAAAAAAAAAAAAAAAA
+AP9hAAAAL/74/vD+8P7wAAD/DQAAAAAAAAAAAAAAAAAAAAAAAP/BAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAIAAgAGAAAADAANAAUAAQADAAsAAQACAAMABAAAAAAA
+AAAAAAAABQAGAAEAAgAMAAEAAAACAAMABAAFAAAABgAAAAcACAAJAAAAAQAAAAoAkgCUABRERkxU
+AHphcmFiAIRhcm1uAIRicmFpAIRjYW5zAIRjaGVyAIRjeXJsAIRnZW9yAIRncmVrAIRoYW5pAIRo
+ZWJyAIRrYW5hAIRsYW8gAIRsYXRuAIRtYXRoAIRua28gAIRvZ2FtAIRydW5yAIR0Zm5nAIR0aGFp
+AIQABAAAAAD//wAAAAAAAAAAAAAAAA==
+"""
+
+class WatermarkError(RuntimeError):
+    """Asad Tech mark na lage to saaf error, chup-chaap asal file nahi."""
+
+def bundled_font_path():
+    """App ke saath bundle font (PyInstaller _MEIPASS ya script folder),
+    warna Windows ki apni font. None ho to mark fail saaf batao."""
+    roots = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        roots.append(Path(meipass))
+    roots.append(Path(__file__).resolve().parent)
+    roots.append(Path(sys.executable).resolve().parent)
+    for r in roots:
+        f = r / FONT_FILE
+        if f.exists():
+            return str(f)
+    # App ke andar bundle font (subset, sirf mark ke haroof) — har PC par
+    # naam lage, bahar ki font file par inhisaar nahi.
+    try:
+        dest = app_data_dir() / FONT_FILE
+        if not dest.exists() or dest.stat().st_size < 1000:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(base64.b64decode(FONT_B64))
+        if dest.exists():
+            return str(dest)
+    except Exception:
+        pass
+    windir = os.environ.get("WINDIR") or r"C:\Windows"
+    for name in ("segoeuib.ttf", "arialbd.ttf", "segoeui.ttf", "arial.ttf"):
+        f = Path(windir) / "Fonts" / name
+        if f.exists():
+            return str(f)
+    return None
+
+def _drawtext_escape(path):
+    return str(path).replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
 
 def add_watermark_name(fp):
-    """Har download video ke neeche right corner par chhota naam.
-    Fail ho to asal file waisi hi milegi, download fail nahi hoga."""
+    """Har download video ke neeche right corner par chhota naam
+    AsadSaveByAsadTech, bundle font ke saath. Fail ho to WatermarkError
+    saaf message ke saath — asal file chup-chaap nahi di jati."""
     fp = Path(fp)
-    ffmpeg = find_ffmpeg()
-    if not ffmpeg or fp.suffix.lower() != ".mp4" or not fp.exists():
+    if fp.suffix.lower() != ".mp4":
         return str(fp)
+    ffmpeg = find_ffmpeg()
+    if not ffmpeg or not fp.exists():
+        raise WatermarkError(
+            "Your video downloaded, but the Asad Tech mark could not be "
+            "added because the video tool is missing. Please update "
+            "AsadSave by Asad Tech and try again.")
+    font = bundled_font_path()
+    if not font:
+        raise WatermarkError(
+            "Your video downloaded, but the Asad Tech mark could not be "
+            "added because the bundled font is missing. Please download "
+            "the latest AsadSave by Asad Tech and try again.")
     out = fp.with_name(fp.stem + ".wm.mp4")
-    vf = ("drawtext=text='AsadSaveByAsadTech':fontsize=h/28:fontcolor=white:"
+    vf = ("drawtext=fontfile='" + _drawtext_escape(font) + "'"
+          ":text='AsadSaveByAsadTech':fontsize=h/28:fontcolor=white:"
           "box=1:boxcolor=black@0.45:boxborderw=6:x=w-tw-12:y=h-th-10")
     try:
         r = subprocess.run([ffmpeg, "-y", "-i", str(fp), "-vf", vf,
                             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
                             "-c:a", "aac", "-movflags", "+faststart", str(out)],
                            capture_output=True, timeout=3600)
-        if r.returncode == 0 and out.exists() and out.stat().st_size > 1000:
-            out.replace(fp)
-        else:
-            out.unlink(missing_ok=True)
-    except Exception:
-        try: out.unlink(missing_ok=True)
-        except Exception: pass
-    return str(fp)
+    except Exception as exc:
+        out.unlink(missing_ok=True)
+        raise WatermarkError(
+            "Your video downloaded, but adding the Asad Tech mark failed. "
+            "The file was not handed over without the mark. Please try "
+            "again, or contact Asad Tech on WhatsApp.") from exc
+    if r.returncode == 0 and out.exists() and out.stat().st_size > 1000:
+        out.replace(fp)
+        return str(fp)
+    out.unlink(missing_ok=True)
+    raise WatermarkError(
+        "Your video downloaded, but adding the Asad Tech mark failed. "
+        "The file was not handed over without the mark. Please try "
+        "again, or contact Asad Tech on WhatsApp.")
 
 def find_duplicate(url, quality, history=None):
     """History mein same link+quality pehle ho to woh entry, warna None."""
@@ -1395,9 +1588,10 @@ def check_for_update(current=VERSION, opener=None):
 
 def update_available_message(current, latest):
     """User ko dikhne wala saaf new-version message."""
-    return (f"New version {latest} available hai — Update kar lo.\n"
-            f"Aap ka version v{current} hai.\n\n"
-            "LCD par awaz ka masla hal karna hai to new version download karein.")
+    return (f"A new version of AsadSave by Asad Tech is available: {latest}.\n"
+            f"You are using v{current}.\n\n"
+            "Download the new version for the latest design and fixes. "
+            "If you ignore this message, your current version keeps working.")
 
 
 def run_gui(show_splash=None):
@@ -1435,7 +1629,7 @@ def run_gui(show_splash=None):
         show_splash = splash_enabled(settings) and \
             os.environ.get("ASADSAVE_NO_SPLASH", "").lower() not in ("1", "true", "yes")
     dark_mode = {"on": bool(settings.get("dark_mode", False))}
-    BG = DARK_BG if dark_mode["on"] else "white"
+    BG = DARK_BG if dark_mode["on"] else "#FBFCFE"
     FG = DARK_FG if dark_mode["on"] else "#17202A"
     root = tk.Tk()
     root.title(f"{APP_NAME} by {COMPANY}")
@@ -1724,14 +1918,14 @@ def run_gui(show_splash=None):
                     pass
         root.configure(bg=bg)
         save_settings()
-        status_var.set("Dark Mode ON hai." if dark else "Light Mode ON hai.")
+        status_var.set("Dark Mode is on." if dark else "Light Mode is on.")
 
 
     # ---------- layout: sidebar + pages ----------
-    sidebar = tk.Frame(root, bg=NAVY, width=158)
+    sidebar = tk.Frame(root, bg=NAVY, width=228)
     sidebar.pack(side="left", fill="y")
     sidebar.pack_propagate(False)
-    sidebar_logo_photo = logo_photo(76)
+    sidebar_logo_photo = logo_photo(96)
     if sidebar_logo_photo is not None:
         tk.Label(sidebar, image=sidebar_logo_photo, bg=NAVY).pack(pady=(16, 6))
     else:
@@ -1742,15 +1936,17 @@ def run_gui(show_splash=None):
         tk.Label(logo, text="AS", font=("Segoe UI", 20, "bold"),
                  bg=NAVY, fg="white").pack(pady=(4, 0))
         tk.Frame(logo, bg=YELLOW, height=4, width=34).pack()
-    tk.Label(sidebar, text=APP_NAME, font=("Segoe UI", 16, "bold"),
+    tk.Label(sidebar, text=APP_NAME, font=("Segoe UI", 24, "bold"),
              bg=NAVY, fg="white").pack()
-    tk.Label(sidebar, text=f"by {COMPANY}", font=("Segoe UI", 9),
-             bg=NAVY, fg="#BFD3EA").pack(pady=(0, 14))
+    tk.Label(sidebar, text=f"by {COMPANY}", font=("Segoe UI", 11, "bold"),
+             bg=NAVY, fg="white").pack()
+    tk.Label(sidebar, text="Technology for Everyone", font=("Segoe UI", 9),
+             bg=NAVY, fg="#8FA8C4").pack(pady=(2, 18))
 
     content = tk.Frame(root, bg=BG)
     content.pack(side="left", fill="both", expand=True)
     pages = {}
-    for name in ("download", "history", "settings"):
+    for name in ("download", "history", "speed", "settings", "about"):
         pages[name] = tk.Frame(content, bg=BG)
     nav_buttons = {}
 
@@ -1920,8 +2116,11 @@ def run_gui(show_splash=None):
         if name == "history":
             refresh_history()
 
-    for label, name in (("⬇  Download", "download"), ("◉  Activity", "download"),
-                        ("🕘  History", "history"), ("⚙  Settings", "settings")):
+    for label, name in (("⬇  Download", "download"),
+                        ("🕘  History", "history"),
+                        ("📶  Wi-Fi Speed Test", "speed"),
+                        ("⚙  Settings", "settings"),
+                        ("ℹ  About Asad Tech", "about")):
         btn = tk.Button(sidebar, text=label, anchor="w", relief="flat", bd=0,
                         bg=NAVY, fg="#BFD3EA", activebackground=NAVY2,
                         activeforeground="white", font=("Segoe UI", 11),
@@ -1931,13 +2130,29 @@ def run_gui(show_splash=None):
         hover_animate(btn, NAVY, NAVY2)
         if name not in nav_buttons:
             nav_buttons[name] = btn
-    tk.Label(sidebar, text=f"v{VERSION}\n{COMPANY}", font=("Segoe UI", 9),
-             bg=NAVY, fg="#BFD3EA", justify="left").pack(side="bottom", anchor="w", padx=16, pady=14)
+    _planbox = tk.Frame(sidebar, bg=NAVY2)
+    _planbox.pack(side="bottom", fill="x", padx=14, pady=(10, 6))
+    tk.Label(_planbox, text="Free plan", font=("Segoe UI", 11, "bold"),
+             bg=NAVY2, fg="white").pack(anchor="w", padx=12, pady=(10, 0))
+    tk.Label(_planbox, text="Downloads up to 1080p, free forever.\n4K Rs 299/month · 8K Rs 499/month",
+             font=("Segoe UI", 9), bg=NAVY2, fg="#B9C9DE",
+             justify="left").pack(anchor="w", padx=12, pady=(2, 10))
+    tk.Label(sidebar, text=f"AsadSave v{VERSION} for Windows\n© {COMPANY}. All rights reserved.",
+             font=("Segoe UI", 8), bg=NAVY, fg="#8FA8C4",
+             justify="left").pack(side="bottom", anchor="w", padx=16, pady=(0, 14))
 
     page = pages["download"]
-    tk.Label(page, text="Sirf apni ya permission wali video download karen. "
-                        "Download aap ke PC aur internet se hota hai.",
-             font=("Segoe UI", 9), bg=BG, fg=DARK_MUTED if dark_mode["on"] else GREY).pack(anchor="w", padx=14, pady=(10, 2))
+    tk.Label(page, text="ASADSAVE BY ASAD TECH", font=("Segoe UI", 9, "bold"),
+             bg=BG, fg="#1877F2").pack(anchor="w", padx=18, pady=(18, 2))
+    tk.Label(page, text="Save your video, the simple way.",
+             font=("Segoe UI", 24, "bold"), bg=BG,
+             fg=DARK_FG if dark_mode["on"] else "#16233A").pack(anchor="w", padx=18)
+    tk.Label(page, text="Paste a link to a video you own or have permission to download. "
+                        "AsadSave saves it as a clean MP4 that plays everywhere — "
+                        "your phone, your TV and your LCD, with sound. "
+                        "We show the size and quality before anything downloads.",
+             font=("Segoe UI", 10), bg=BG, wraplength=880, justify="left",
+             fg=DARK_MUTED if dark_mode["on"] else GREY).pack(anchor="w", padx=18, pady=(4, 8))
 
     # ---------- toolbar ----------
     toolbar = tk.Frame(page, bg=BG)
@@ -1963,7 +2178,7 @@ def run_gui(show_splash=None):
             b.bind("<Leave>", lambda e, b=b, bg=bg: b.configure(bg=bg))
         return b
 
-    tool_btn("+ Paste URL", lambda: paste_and_start(), bg=GREEN, fg="white", bold=True)
+    tool_btn("⬇  Paste link & Download", lambda: paste_and_start(), bg="#1877F2", fg="white", bold=True)
     ttk.Label(toolbar, text="Quality:").pack(side="left", padx=(4, 2))
     quality_box = ttk.Combobox(toolbar, textvariable=quality_var, state="readonly", width=21,
                  values=available_quality_labels(
@@ -1996,8 +2211,8 @@ def run_gui(show_splash=None):
     tool_btn("↻ Retry", lambda: retry_selected())
     tool_btn("🗑 Remove", lambda: remove_selected())
     tool_btn("Remove Completed", lambda: remove_completed())
-    ttk.Checkbutton(toolbar, text="Playlist", variable=playlist_var).pack(side="left", padx=4)
-    ttk.Checkbutton(toolbar, text="Subtitles", variable=subtitles_var).pack(side="left", padx=4)
+    ttk.Checkbutton(toolbar, text="Full playlist", variable=playlist_var).pack(side="left", padx=4)
+    ttk.Checkbutton(toolbar, text="Subtitles where available", variable=subtitles_var).pack(side="left", padx=4)
     tool_btn("Wi-Fi Speed Test", lambda: run_speed_test())
 
     # ---------- link + folder rows ----------
@@ -2008,9 +2223,9 @@ def run_gui(show_splash=None):
     url_entry.bind("<Return>", lambda e: plus_add_and_start())
     url_entry.focus_set()
     ttk.Button(url_row, text="Paste", command=lambda: paste_only()).pack(side="left", padx=(8, 0))
-    tk.Button(url_row, text="+", command=lambda: plus_add_and_start(),
+    tk.Button(url_row, text="Download", command=lambda: plus_add_and_start(),
               bg=NAVY, fg="white", activebackground=NAVY2, activeforeground="white",
-              font=("Segoe UI", 18, "bold"), relief="flat", bd=0, padx=18, pady=2,
+              font=("Segoe UI", 12, "bold"), relief="flat", bd=0, padx=26, pady=8,
               cursor="hand2").pack(side="left", padx=(8, 0))
 
     frow = tk.Frame(page, bg=BG)
@@ -2020,7 +2235,7 @@ def run_gui(show_splash=None):
     ttk.Button(frow, text="Browse", command=lambda: folder_var.set(
         filedialog.askdirectory() or folder_var.get())).pack(side="left")
     ttk.Button(frow, text="Open Folder", command=lambda: open_path(folder_var.get())).pack(side="left", padx=6)
-    ttk.Label(frow, text=f"{MAX_PARALLEL_DOWNLOADS} downloads ek saath • Queue 50+",
+    ttk.Label(frow, text="MP4 only · LCD ready · Asad Tech mark on every video",
               style="Small.TLabel").pack(side="right")
 
     # ---------- table ----------
@@ -2245,7 +2460,7 @@ def run_gui(show_splash=None):
     def plus_add_and_start():
         links = parse_links(url_var.get())
         if not links:
-            status_var.set("Pehle video ka link paste karen, phir + dabayen.")
+            status_var.set("Paste a video link first, then press Download.")
             url_entry.focus_set(); return
         if add_links(links, start=True):
             url_var.set("")
@@ -2269,6 +2484,59 @@ def run_gui(show_splash=None):
             update_row(item)
             threading.Thread(target=worker, args=(item,), daemon=True).start()
 
+    success_refs = {"photo": None, "win": None}
+    def show_success(path):
+        """Logo wala success screen: Asad Tech logo pop + saaf wording."""
+        try:
+            old = success_refs.get("win")
+            if old is not None and old.winfo_exists():
+                old.destroy()
+            win = tk.Toplevel(root)
+            success_refs["win"] = win
+            win.title(f"{APP_NAME} by {COMPANY}")
+            win.resizable(False, False); win.transient(root)
+            win.configure(bg="white")
+            holder = tk.Frame(win, bg="white"); holder.pack(padx=44, pady=30)
+            photo = logo_photo(92)
+            success_refs["photo"] = photo
+            logo_lbl = tk.Label(holder, image=photo, bg="white") if photo else \
+                tk.Label(holder, text="A", font=("Segoe UI", 44, "bold"),
+                         bg=NAVY, fg="white", padx=26, pady=12)
+            logo_lbl.pack()
+            if _anim_on():  # logo pop feel: halka upar se smooth aaye
+                for i, dy in enumerate((14, 9, 5, 2, 0)):
+                    root.after(i * 45, lambda dy=dy: logo_lbl.pack_configure(pady=(dy, 0)))
+            tk.Label(holder, text="✓", font=("Segoe UI", 20, "bold"),
+                     bg="white", fg=GREEN).pack(pady=(6, 0))
+            tk.Label(holder, text="Your video is ready.",
+                     font=("Segoe UI", 20, "bold"), bg="white",
+                     fg="#16233A").pack(pady=(2, 6))
+            tk.Label(holder, wraplength=440, justify="center", bg="white",
+                     fg=GREY, font=("Segoe UI", 10),
+                     text=(f"Saved by AsadSave by {COMPANY} as a clean MP4 "
+                           "with sound, ready for your phone, TV or LCD. "
+                           "The small AsadSaveByAsadTech name sits quietly "
+                           f"in the corner of the video.\n\n{Path(path).name}")).pack()
+            btns = tk.Frame(holder, bg="white"); btns.pack(pady=(18, 0))
+            tk.Button(btns, text="Open video", command=lambda: open_path(path),
+                      bg=GREEN, fg="white", relief="flat", bd=0,
+                      font=("Segoe UI", 11, "bold"), padx=18, pady=9,
+                      cursor="hand2").pack(side="left", padx=4)
+            tk.Button(btns, text="Open folder",
+                      command=lambda: open_path(str(Path(path).parent)),
+                      relief="flat", bd=0, bg="#E8EDF4", fg="#16233A",
+                      font=("Segoe UI", 11, "bold"), padx=18, pady=9,
+                      cursor="hand2").pack(side="left", padx=4)
+            tk.Button(btns, text="Send to USB",
+                      command=lambda: (win.destroy(), show_page("history")),
+                      bg=NAVY, fg="white", relief="flat", bd=0,
+                      font=("Segoe UI", 11, "bold"), padx=18, pady=9,
+                      cursor="hand2").pack(side="left", padx=4)
+            tk.Label(holder, text=f"{APP_NAME} by {COMPANY} · Technology for Everyone",
+                     font=("Segoe UI", 8), bg="white", fg=GREY).pack(pady=(16, 0))
+        except Exception:
+            pass
+
     def worker(item):
         def hook(d):
             if d.get("status") == "downloading":
@@ -2285,7 +2553,7 @@ def run_gui(show_splash=None):
                 root.after(0, lambda: update_row(item))
             elif d.get("status") == "finished":
                 item.pct = 100
-                root.after(0, lambda: status_var.set("Ek download mukammal, convert ho raha hai..."))
+                root.after(0, lambda: status_var.set("Download complete. Making your MP4 LCD-ready and adding the Asad Tech mark…"))
         try:
             path = download(item.url, item.quality, folder_var.get(), hook,
                             playlist=playlist_var.get(), subtitles=subtitles_var.get(),
@@ -2304,7 +2572,9 @@ def run_gui(show_splash=None):
             add_history({"url": item.url, "quality": item.quality,
                          "file": path, "title": item.title or item.destination})
             notify_complete(APP_NAME, f"Download complete: {Path(path).name}")
-            root.after(0, lambda: (status_var.set(f"Done! File save ho gayi: {path}"), show_toast("Download complete")))
+            root.after(0, lambda: (status_var.set(f"Your video is ready: {path}"),
+                                   show_toast("Download complete"),
+                                   show_success(path)))
         except DownloadCancelled:
             item.status = "Paused" if item.pause_requested else "Cancelled"
             item.speed = 0; item.eta = None
@@ -2336,7 +2606,7 @@ def run_gui(show_splash=None):
             if item.status in ("Paused", "Cancelled"):
                 item.status = "Queued"; update_row(item)
         pump()
-        status_var.set("Start All: queue wali downloads chal padi hain.")
+        status_var.set("Downloads started.")
 
     def pause_item(item):
         if item.status in ("Downloading", "Finding source"):
@@ -2350,12 +2620,12 @@ def run_gui(show_splash=None):
             snapshot = list(items)
         for item in snapshot:
             pause_item(item)
-        status_var.set("Pause All: chalti downloads ruk rahi hain, Start All se dobara chalengi.")
+        status_var.set("Pausing downloads. Press Start All to resume.")
 
     def retry_selected():
         chosen = selected_items()
         if not chosen:
-            status_var.set("Pehle table mein failed download select karen, phir Retry dabayen.")
+            status_var.set("Select a failed download first, then press Retry.")
             return
         for item in chosen:
             if item.status in ("Failed", "Cancelled", "Paused"):
@@ -2379,16 +2649,16 @@ def run_gui(show_splash=None):
     def remove_selected():
         chosen = selected_items()
         if not chosen:
-            status_var.set("Pehle table mein download select karen, phir Remove dabayen.")
+            status_var.set("Select a download first, then press Remove.")
             return
         remove_items(chosen)
-        status_var.set("Select ki hui download table se hata di. File delete nahi hui.")
+        status_var.set("Removed from the list. Your file was not deleted.")
 
     def remove_completed():
         with items_lock:
             done = [i for i in items if i.status == "Completed"]
         remove_items(done)
-        status_var.set(f"{len(done)} completed download table se saaf kar di. Files folder mein hain.")
+        status_var.set(f"Cleared {len(done)} completed download(s). Your files are safe in the folder.")
 
     # double-click: completed file kholo, warna start/pause
     def on_double_click(_event):
@@ -2438,7 +2708,7 @@ def run_gui(show_splash=None):
 
     # ---------- history page ----------
     hist = pages["history"]
-    ttk.Label(hist, text="History — purane downloads", style="Head.TLabel").pack(anchor="w", padx=14, pady=12)
+    ttk.Label(hist, text="Your saved videos", style="Head.TLabel").pack(anchor="w", padx=14, pady=12)
     hist_box = tk.Listbox(hist, font=("Segoe UI", 10), relief="solid", bd=1,
                           selectmode="extended",
                           bg=BG, fg=FG,
@@ -2451,7 +2721,7 @@ def run_gui(show_splash=None):
         hist_entries["list"] = load_json("history.json", [])
         hist_box.delete(0, "end")
         if not hist_entries["list"]:
-            hist_box.insert("end", "Abhi koi download history nahi hai.")
+            hist_box.insert("end", "No downloads yet. Your saved videos will appear here.")
         entries = list(hist_entries["list"])
         def _add(i=0):
             # History rows ek ek karke aayein (stagger), zyada hon to foran
@@ -2473,17 +2743,17 @@ def run_gui(show_splash=None):
     def history_send_usb():
         sel = hist_box.curselection()
         if not sel:
-            messagebox.showinfo(APP_NAME, "Select at least one video first. History mein videos select karen.")
+            messagebox.showinfo(APP_NAME, "Select at least one video first, then send it to USB.")
             return
         files = [hist_entries["list"][i].get("file", "") for i in sel]
-        dest = filedialog.askdirectory(title="USB drive / folder choose karen")
+        dest = filedialog.askdirectory(title="Choose your USB drive or folder")
         if not dest:
             return
         try:
             copied, skipped = send_selected_to_usb(files, dest)
         except Exception as e:
             messagebox.showerror(APP_NAME, str(e)); return
-        msg = f"{len(copied)} video USB par copy ho gayi. Asal files apni jagah hain."
+        msg = f"{len(copied)} video(s) copied to USB. Your originals are still on this PC."
         if skipped:
             msg += "\n" + "\n".join(f"Skip: {Path(f).name} — {w}" for f, w in skipped)
         messagebox.showinfo(APP_NAME, msg)
@@ -2621,13 +2891,51 @@ def run_gui(show_splash=None):
     ttk.Label(sett, text=f"AsadSave Version v{VERSION}  |  by {COMPANY}",
               style="Small.TLabel").pack(anchor="w", padx=14, pady=8)
 
+    # ---------- Wi-Fi speed test page ----------
+    spd = pages["speed"]
+    tk.Label(spd, text="WI-FI SPEED TEST", font=("Segoe UI", 9, "bold"),
+             bg=BG, fg="#1877F2").pack(anchor="w", padx=18, pady=(18, 2))
+    tk.Label(spd, text="Know your internet speed.", font=("Segoe UI", 24, "bold"),
+             bg=BG, fg=DARK_FG if dark_mode["on"] else "#16233A").pack(anchor="w", padx=18)
+    tk.Label(spd, text="Check your connection before a big download, so you know "
+                       "exactly how long it will take.",
+             font=("Segoe UI", 10), bg=BG, fg=GREY).pack(anchor="w", padx=18, pady=(4, 14))
+    tk.Button(spd, text="Test my speed", command=lambda: run_speed_test(),
+              bg="#1877F2", fg="white", relief="flat", bd=0,
+              font=("Segoe UI", 12, "bold"), padx=26, pady=10,
+              cursor="hand2").pack(anchor="w", padx=18)
+    tk.Label(spd, textvariable=status_var, wraplength=860, bg=BG,
+             fg=GREY).pack(anchor="w", padx=18, pady=14)
+
+    # ---------- About Asad Tech page ----------
+    abt = pages["about"]
+    _abt_photo = logo_photo(92)
+    if _abt_photo is not None:
+        _l = tk.Label(abt, image=_abt_photo, bg=BG); _l.image = _abt_photo
+        _l.pack(anchor="w", padx=18, pady=(22, 8))
+    tk.Label(abt, text=f"{APP_NAME} by {COMPANY}", font=("Segoe UI", 24, "bold"),
+             bg=BG, fg=DARK_FG if dark_mode["on"] else "#16233A").pack(anchor="w", padx=18)
+    tk.Label(abt, wraplength=860, justify="left", bg=BG, fg=GREY,
+             font=("Segoe UI", 11),
+             text=(f"{COMPANY} is a Pakistan technology company building simple, "
+                   "honest software for everyday people: AuraBill for shops, "
+                   "AuraGallery for storage, Asad Tools for websites, AsadSave "
+                   "for your videos, and Asad Tech Games. Technology for Everyone.\n\n"
+                   "Simple, honest pricing: Free up to 1080p · 4K Rs 299/month · "
+                   "8K Rs 499/month.\n\n"
+                   "Our promise: only download videos you own or have permission "
+                   "to save. Every file is a clean MP4 with sound, or we tell you "
+                   "clearly why it could not be saved — never a silent, broken file.\n\n"
+                   f"AsadSave v{VERSION} for Windows · © {COMPANY}. All rights reserved.")
+             ).pack(anchor="w", padx=18, pady=10)
+
     show_page("download")
     # Software khulte hi User ID register + plan check (background).
     root.after(600, lambda: refresh_plan_async())
 
     def start_update_download(latest):
         """Popup ke pehle button se public release ki nayi exe download karo."""
-        status_var.set(f"Naya update {latest} download ho raha hai...")
+        status_var.set(f"Downloading the new version {latest}…")
         def work():
             try:
                 path = download_update(folder_var.get(), latest)
@@ -2650,16 +2958,17 @@ def run_gui(show_splash=None):
 
     def show_update_popup(latest):
         """New-version popup: 2 saaf options, doosra app ko chalti rakhta hai."""
-        status_var.set(f"New version {latest} available hai — Update kar lo.")
+        status_var.set(f"A new version of AsadSave by Asad Tech is available: {latest}.")
         win = tk.Toplevel(root)
         win.title("AsadSave Update")
         win.resizable(False, False)
         win.transient(root)
-        tk.Label(win, text=f"New version {latest} available hai — Update kar lo.",
+        tk.Label(win, text=f"A new version of AsadSave by Asad Tech is available: {latest}.",
                  font=("Segoe UI", 12, "bold"), wraplength=420,
                  justify="left").pack(anchor="w", padx=18, pady=(16, 6))
-        tk.Label(win, text=f"Aap ka version v{VERSION} hai.\n\n"
-                           "LCD par awaz ka masla hal karna hai to new version download karein.",
+        tk.Label(win, text=f"You are using v{VERSION}.\n\n"
+                           "Download the new version for the latest design and fixes. "
+                           "If you ignore this, your current version keeps working.",
                  font=("Segoe UI", 10), wraplength=420,
                  justify="left").pack(anchor="w", padx=18, pady=(0, 14))
         btns = tk.Frame(win)
@@ -2672,11 +2981,11 @@ def run_gui(show_splash=None):
                 webbrowser.open(UPDATE_PAGE)
         def keep_this():
             win.destroy()
-            status_var.set(f"Yahi version v{VERSION} rakha hai. Update baad mein Settings se kar sakte hain.")
-        tk.Button(btns, text="New version update karo", command=update_now,
+            status_var.set(f"Keeping v{VERSION}. You can update later from Settings.")
+        tk.Button(btns, text="Update now", command=update_now,
                   bg=NAVY, fg="white", font=("Segoe UI", 10, "bold"),
                   padx=14, pady=7).pack(side="left")
-        tk.Button(btns, text="Yahi version rakho", command=keep_this,
+        tk.Button(btns, text="Keep this version", command=keep_this,
                   font=("Segoe UI", 10), padx=14, pady=7).pack(side="right")
         win.protocol("WM_DELETE_WINDOW", keep_this)
         win.grab_set()

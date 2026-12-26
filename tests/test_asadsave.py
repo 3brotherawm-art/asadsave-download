@@ -71,9 +71,9 @@ def test_helpers():
     assert format_duration(65) == "1:05"
     assert format_duration(3661) == "1:01:01"
     assert "private" in friendly_error(Exception("This video is private"))
-    assert "Har website support nahi" in friendly_error(Exception("ERROR: Unsupported URL: https://example.com/"))
+    assert "Not every website is supported" in friendly_error(Exception("ERROR: Unsupported URL: https://example.com/"))
     assert "DRM" in friendly_error(Exception("This video is DRM protected"))
-    assert "rok diya" in friendly_error(Exception("HTTP Error 403: Forbidden"))
+    assert "stopped this download" in friendly_error(Exception("HTTP Error 403: Forbidden"))
     assert "cancel" in friendly_error(DownloadCancelled())
     assert "age-restricted" not in friendly_error(Exception("Unable to download API page"))
 
@@ -108,7 +108,7 @@ def test_fast_parallel_queue():
     assert active["peak"] == 10, active  # 50 queue stable, parallel limit ke andar
 
 def test_version_and_update():
-    assert VERSION == "1.1.21.0"
+    assert VERSION == "1.1.22.0"
     assert parse_version("v1.1.15.0") == (1, 1, 15, 0)
     assert parse_version("v1.2") > parse_version("v1.1.15.0")
     assert check_for_update("1.1.16.0", opener=lambda u: {"tag_name": "v1.1.17.0"}) == (True, "v1.1.17.0")
@@ -124,11 +124,11 @@ def test_version_and_update():
         "tag_name": "v1.1.19.0",
         "assets": [{"name": "AsadSave.exe"}]}) == (True, "v1.1.19.0")
     msg = update_available_message("1.1.17.0", "v1.1.19.0")
-    assert "New version v1.1.19.0 available hai — Update kar lo." in msg
-    assert "LCD par awaz ka masla hal karna hai to new version download karein." in msg
+    assert "A new version of AsadSave by Asad Tech is available: v1.1.19.0" in msg
+    assert "your current version keeps working" in msg
     src = (Path(__file__).resolve().parents[1] / "asadsave.py").read_text(encoding="utf-8")
-    assert 'text="New version update karo"' in src
-    assert 'text="Yahi version rakho"' in src
+    assert 'text="Update now"' in src
+    assert 'text="Keep this version"' in src
 
 
 
