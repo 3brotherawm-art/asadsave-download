@@ -24,14 +24,23 @@ jobs:
       - shell: pwsh
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
-          gh release view v1.1.21.0 2>$null
-          if ($LASTEXITCODE -ne 0) { gh release create v1.1.21.0 --draft --title "AsadSave v1.1.21.0" --notes "AsadSave by Asad Tech - Windows and Android. New features, Wi-Fi speed test, Meta-style animation." }
-          gh release upload v1.1.21.0 dist/AsadSave.exe --clobber
-          $assets = gh release view v1.1.21.0 --json assets --jq ".assets[].name"
+          $ver = python -c "import asadsave; print(asadsave.VERSION)"
+          $tag = "v$ver"
+          Write-Host "Version $tag"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create $tag --draft --title "AsadSave $tag" --notes "AsadSave by Asad Tech - Windows and Android. New big-company design, Asad Tech logo success screen, mark on every video, Wi-Fi speed test, Meta-style animation." }
+          gh release upload $tag dist/AsadSave.exe --clobber
+          $assets = gh release view $tag --json assets --jq ".assets[].name"
+          if ($assets -notcontains "AsadSave-Android-v0.3.0.apk") {
+            gh release download v1.1.21.0 --pattern "AsadSave-Android-v0.3.0.apk" --dir apkdl --clobber
+            gh release upload $tag apkdl/AsadSave-Android-v0.3.0.apk --clobber
+            $assets = gh release view $tag --json assets --jq ".assets[].name"
+          }
           Write-Host "Assets: $assets"
           if (($assets -contains "AsadSave.exe") -and ($assets -contains "AsadSave-Android-v0.3.0.apk")) {
-            gh release edit v1.1.21.0 --draft=false --latest
+            gh release edit $tag --draft=false --latest
             Write-Host "Release published with both files."
           } else {
             Write-Host "APK asset missing, release draft rakhi hai, publish nahi kiya."
+            exit 1
           }
