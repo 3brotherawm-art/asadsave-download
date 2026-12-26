@@ -31,9 +31,64 @@ try:
 except Exception:
     userid_plan = None
 
+
+# --- Kaali console window kabhi na khule (Windows) ---
+# Download ke waqt ffmpeg/deno console window khul jati thi (owner ki
+# photo 26 Dec 2026). Har subprocess call par CREATE_NO_WINDOW +
+# startupinfo hide lagta hai. yt-dlp library andar se jo ffmpeg/deno
+# chalati hai woh bhi isi patch se chhup jata hai. Chrome/Edge login
+# window GUI hai, woh kabhi hide nahi hoti.
+CREATE_NO_WINDOW = 0x08000000
+_HIDE_CONSOLE_TOOLS = ("ffmpeg", "ffprobe", "deno", "yt-dlp", "powershell",
+                       "pwsh", "cmd", "conhost")
+
+def _hidden_startupinfo():
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    si.wShowWindow = subprocess.SW_HIDE
+    return si
+
+def _hidden_kwargs():
+    """subprocess.run/Popen ke liye chhupi window wale kwargs."""
+    if os.name != "nt":
+        return {}
+    return {"creationflags": CREATE_NO_WINDOW,
+            "startupinfo": _hidden_startupinfo()}
+
+def _is_console_tool(args):
+    try:
+        cmd = args[0] if args else ""
+        if isinstance(cmd, (list, tuple)):
+            cmd = cmd[0] if cmd else ""
+        name = str(cmd).replace("\\", "/").rsplit("/", 1)[-1].lower()
+        if name.endswith(".exe"):
+            name = name[:-4]
+        return name in _HIDE_CONSOLE_TOOLS
+    except Exception:
+        return False
+
+_RealPopen = subprocess.Popen
+
+class _NoWindowPopen(_RealPopen):
+    """Windows par console tools ki kaali window chhupao.
+
+    yt-dlp ke andar wale ffmpeg merge aur deno challenge subprocess
+    bhi yahin se guzarte hain, is liye woh bhi nahi dikhte. Browser
+    (Chrome/Edge) GUI launch is se mutasir nahi hota.
+    """
+    def __init__(self, *args, **kwargs):
+        if os.name == "nt" and _is_console_tool(args):
+            kwargs["creationflags"] = (kwargs.get("creationflags", 0)
+                                       | CREATE_NO_WINDOW)
+            kwargs.setdefault("startupinfo", _hidden_startupinfo())
+        super().__init__(*args, **kwargs)
+
+if os.name == "nt":
+    subprocess.Popen = _NoWindowPopen
+
 APP_NAME = "AsadSave"
 COMPANY = "Asad Tech"
-VERSION = "1.1.22.0"
+VERSION = "1.1.23.0"
 
 # Approved professional logo (navy rounded square, safed "A", neela download
 # arrow) code ke andar hai, taake single-file .exe mein bhi wahi logo sidebar,
@@ -1029,7 +1084,8 @@ def probe_codecs(path, ffmpeg=None):
         return None, None
     try:
         proc = subprocess.run([ffmpeg, "-hide_banner", "-i", str(path)],
-                              capture_output=True, text=True, timeout=60)
+                              capture_output=True, text=True, timeout=60,
+                              **_hidden_kwargs())
     except Exception:
         return None, None
     text = (proc.stderr or "") + (proc.stdout or "")
@@ -1088,7 +1144,8 @@ def ensure_lcd_safe_mp4(path, ffmpeg=None):
     cmd += ["-c:a", "aac", "-b:a", "192k",
             "-movflags", "+faststart", str(tmp)]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = subprocess.run(cmd, capture_output=True, text=True,
+                                  **_hidden_kwargs())
     except RuntimeError:
         raise
     except Exception:
@@ -1349,7 +1406,7 @@ def add_watermark_name(fp):
         r = subprocess.run([ffmpeg, "-y", "-i", str(fp), "-vf", vf,
                             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
                             "-c:a", "aac", "-movflags", "+faststart", str(out)],
-                           capture_output=True, timeout=3600)
+                           capture_output=True, timeout=3600, **_hidden_kwargs())
     except Exception as exc:
         out.unlink(missing_ok=True)
         raise WatermarkError(

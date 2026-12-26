@@ -108,7 +108,7 @@ def test_fast_parallel_queue():
     assert active["peak"] == 10, active  # 50 queue stable, parallel limit ke andar
 
 def test_version_and_update():
-    assert VERSION == "1.1.22.0"
+    assert VERSION == "1.1.23.0"
     assert parse_version("v1.1.15.0") == (1, 1, 15, 0)
     assert parse_version("v1.2") > parse_version("v1.1.15.0")
     assert check_for_update("1.1.16.0", opener=lambda u: {"tag_name": "v1.1.17.0"}) == (True, "v1.1.17.0")
@@ -399,8 +399,21 @@ def test_lcd_safe_conversion():
         assert not bad.exists()
         assert not (Path(td) / "bad.lcd-safe-tmp.mp4").exists()
 
+def test_no_black_console_window():
+    # Kaali ffmpeg window bug: console tools hide hon, Chrome GUI na ho.
+    from asadsave import _is_console_tool, _hidden_kwargs, CREATE_NO_WINDOW
+    assert CREATE_NO_WINDOW == 0x08000000
+    assert _is_console_tool(([r"C:\Users\x\AppData\Local\Temp\_MEI1\ffmpeg.exe","-y"],))
+    assert _is_console_tool((["deno.exe","run"],))
+    assert _is_console_tool((["powershell","-Command","x"],))
+    assert not _is_console_tool(([r"C:\Program Files\Google\Chrome\Application\chrome.exe"],))
+    assert not _is_console_tool((["msedge.exe"],))
+    import os
+    if os.name != "nt":
+        assert _hidden_kwargs() == {}
+
 if __name__ == "__main__":
     test_platforms(); test_validate(); test_quality_and_pro_lock(); test_helpers()
-    test_icon(); test_fast_parallel_queue(); test_version_and_update(); test_bot_check_fallback(); test_144p_auto_leave_and_table(); test_auto_update_download(); test_logo_and_splash(); test_upgrade_whatsapp(); test_locked_select_never_used(); test_plan_unlock_wiring(); test_lcd_safe_format(); test_lcd_safe_conversion()
-    print("ALL TESTS PASS (16/16)")
+    test_icon(); test_fast_parallel_queue(); test_version_and_update(); test_bot_check_fallback(); test_144p_auto_leave_and_table(); test_auto_update_download(); test_logo_and_splash(); test_upgrade_whatsapp(); test_locked_select_never_used(); test_plan_unlock_wiring(); test_lcd_safe_format(); test_lcd_safe_conversion(); test_no_black_console_window()
+    print("ALL TESTS PASS (17/17)")
 
