@@ -1,0 +1,37 @@
+name: Build AsadSave Windows EXE
+on: [push, workflow_dispatch]
+permissions: {contents: write}
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install yt-dlp yt-dlp-ejs deno pyinstaller pillow
+      - run: python tests/test_asadsave.py
+      - run: python make_icon.py
+      - shell: pwsh
+        run: |
+          Invoke-WebRequest https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip -OutFile f.zip
+          Expand-Archive f.zip f
+          Copy-Item (Get-ChildItem -Recurse f -Filter ffmpeg.exe | Select-Object -First 1).FullName ffmpeg.exe
+          Copy-Item (Get-Command deno).Source deno.exe
+          deno.exe --version
+      - run: python -m PyInstaller --onefile --windowed --name AsadSave --icon asadsave.ico --collect-all yt_dlp --collect-all yt_dlp_ejs --add-binary "ffmpeg.exe;." --add-binary "deno.exe;." asadsave.py
+      - uses: actions/upload-artifact@v4
+        with: {name: AsadSave-Windows, path: dist/AsadSave.exe}
+      - shell: pwsh
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          gh release view v1.1.21.0 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create v1.1.21.0 --draft --title "AsadSave v1.1.21.0" --notes "AsadSave by Asad Tech - Windows and Android. New features, Wi-Fi speed test, Meta-style animation." }
+          gh release upload v1.1.21.0 dist/AsadSave.exe --clobber
+          $assets = gh release view v1.1.21.0 --json assets --jq ".assets[].name"
+          Write-Host "Assets: $assets"
+          if (($assets -contains "AsadSave.exe") -and ($assets -contains "AsadSave-Android-v0.3.0.apk")) {
+            gh release edit v1.1.21.0 --draft=false --latest
+            Write-Host "Release published with both files."
+          } else {
+            Write-Host "APK asset missing, release draft rakhi hai, publish nahi kiya."
+          }
