@@ -88,7 +88,7 @@ if os.name == "nt":
 
 APP_NAME = "AsadSave"
 COMPANY = "Asad Tech"
-VERSION = "1.1.23.0"
+VERSION = "1.1.24.0"
 
 # Approved professional logo (navy rounded square, safed "A", neela download
 # arrow) code ke andar hai, taake single-file .exe mein bhi wahi logo sidebar,
@@ -1188,14 +1188,14 @@ def download(url: str, quality: str, out_dir, progress_hook=None, is_pro=False,
         # aaye to yahan convert ho jata hai, silent file nahi milti.
         if resolve_quality(quality) == "MP3 Audio":
             return str(fp)
-        return add_watermark_name(ensure_lcd_safe_mp4(fp))
+        return ensure_lcd_safe_mp4(fp)  # koi logo/watermark nahi, video saaf milegi
 
     downloads = result.get("requested_downloads") or []
     finished = []
     for d in downloads:
         fp = d.get("filepath")
         if fp and Path(fp).exists():
-            # Playlist ki HAR video finish ho (LCD MP4 + Asad Tech mark),
+            # Playlist ki HAR video finish ho (LCD MP4, bina logo),
             # sirf pehli nahi.
             finished.append(finish(fp))
     if finished:
@@ -2572,8 +2572,7 @@ def run_gui(show_splash=None):
                      fg=GREY, font=("Segoe UI", 10),
                      text=(f"Saved by AsadSave by {COMPANY} as a clean MP4 "
                            "with sound, ready for your phone, TV or LCD. "
-                           "The small AsadSaveByAsadTech name sits quietly "
-                           f"in the corner of the video.\n\n{Path(path).name}")).pack()
+                           "No logo or watermark on the video.\n\n{Path(path).name}")).pack()
             btns = tk.Frame(holder, bg="white"); btns.pack(pady=(18, 0))
             tk.Button(btns, text="Open video", command=lambda: open_path(path),
                       bg=GREEN, fg="white", relief="flat", bd=0,
@@ -2610,7 +2609,7 @@ def run_gui(show_splash=None):
                 root.after(0, lambda: update_row(item))
             elif d.get("status") == "finished":
                 item.pct = 100
-                root.after(0, lambda: status_var.set("Download complete. Making your MP4 LCD-ready and adding the Asad Tech mark…"))
+                root.after(0, lambda: status_var.set("Download complete. Making your MP4 LCD-ready…"))
         try:
             path = download(item.url, item.quality, folder_var.get(), hook,
                             playlist=playlist_var.get(), subtitles=subtitles_var.get(),
@@ -2629,9 +2628,8 @@ def run_gui(show_splash=None):
             add_history({"url": item.url, "quality": item.quality,
                          "file": path, "title": item.title or item.destination})
             notify_complete(APP_NAME, f"Download complete: {Path(path).name}")
-            root.after(0, lambda: (status_var.set(f"Your video is ready: {path}"),
-                                   show_toast("Download complete"),
-                                   show_success(path)))
+            root.after(0, lambda: (status_var.set(f"Download ho gayi: {Path(path).name}"),
+                                   show_toast("Download ho gayi")))
         except DownloadCancelled:
             item.status = "Paused" if item.pause_requested else "Cancelled"
             item.speed = 0; item.eta = None

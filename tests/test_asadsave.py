@@ -108,7 +108,7 @@ def test_fast_parallel_queue():
     assert active["peak"] == 10, active  # 50 queue stable, parallel limit ke andar
 
 def test_version_and_update():
-    assert VERSION == "1.1.23.0"
+    assert VERSION == "1.1.24.0"
     assert parse_version("v1.1.15.0") == (1, 1, 15, 0)
     assert parse_version("v1.2") > parse_version("v1.1.15.0")
     assert check_for_update("1.1.16.0", opener=lambda u: {"tag_name": "v1.1.17.0"}) == (True, "v1.1.17.0")
@@ -399,6 +399,11 @@ def test_lcd_safe_conversion():
         assert not bad.exists()
         assert not (Path(td) / "bad.lcd-safe-tmp.mp4").exists()
 
+def test_no_watermark_on_video():
+    src = Path(__file__).resolve().parent.parent.joinpath("asadsave.py").read_text(encoding="utf-8")
+    assert "add_watermark_name(ensure_lcd_safe_mp4" not in src
+    assert "Download ho gayi" in src
+
 def test_no_black_console_window():
     # Kaali ffmpeg window bug: console tools hide hon, Chrome GUI na ho.
     from asadsave import _is_console_tool, _hidden_kwargs, CREATE_NO_WINDOW
@@ -414,6 +419,6 @@ def test_no_black_console_window():
 
 if __name__ == "__main__":
     test_platforms(); test_validate(); test_quality_and_pro_lock(); test_helpers()
-    test_icon(); test_fast_parallel_queue(); test_version_and_update(); test_bot_check_fallback(); test_144p_auto_leave_and_table(); test_auto_update_download(); test_logo_and_splash(); test_upgrade_whatsapp(); test_locked_select_never_used(); test_plan_unlock_wiring(); test_lcd_safe_format(); test_lcd_safe_conversion(); test_no_black_console_window()
+    test_icon(); test_fast_parallel_queue(); test_version_and_update(); test_bot_check_fallback(); test_144p_auto_leave_and_table(); test_auto_update_download(); test_logo_and_splash(); test_upgrade_whatsapp(); test_locked_select_never_used(); test_plan_unlock_wiring(); test_lcd_safe_format(); test_lcd_safe_conversion(); test_no_watermark_on_video(); test_no_black_console_window()
     print("ALL TESTS PASS (17/17)")
 
